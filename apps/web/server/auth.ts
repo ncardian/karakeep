@@ -101,7 +101,9 @@ const CustomProvider = (): Adapter => {
       const created = await User.createRaw(db, {
         name: normalizeSafeDisplayName(user.name),
         email: user.email,
-        emailVerified: user.emailVerified,
+        emailVerified:
+          user.emailVerified ??
+          (serverConfig.auth.emailVerificationRequired ? new Date() : null),
       });
       logEvent({
         "event.name": "user.signup",
@@ -257,9 +259,14 @@ export const authOptions: NextAuthOptions = {
         throw new Error("Signups are disabled in server config");
       }
 
-      // TODO: We're blindly trusting oauth providers to validate emails
-      // As such, oauth users can sign in even if email verification is enabled.
-      // We might want to change this in the future.
+      if (serverConfig.auth.emailVerificationRequired && user && !user.emailVerified) {
+        logEvent({
+          "event.name": "user.login_failed",
+          "user.email": email,
+          "auth.failure_reason": "email_not_verified",
+        });
+        throw new Error("Please verify your email address before signing in");
+      }
 
       if (user) {
         logEvent({
